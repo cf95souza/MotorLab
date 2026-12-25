@@ -1,0 +1,42 @@
+{
+  "name": "motorlab",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MotorLab — Diagnóstico veicular e gestão de oficina",
+  "main": "./out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "preview": "electron-vite preview",
+    "test": "vitest run",
+    "typecheck:node": "tsc --noEmit -p tsconfig.node.json",
+    "typecheck:web": "tsc --noEmit -p tsconfig.web.json",
+    "typecheck": "npm run typecheck:node && npm run typecheck:web",
+    "discover": "tsx scripts/elm-discover.ts",
+    "discover:list": "tsx scripts/elm-discover.ts --list"
+  },
+  "dependencies": {
+    "@fontsource/saira": "^5.2.5",
+    "@fontsource/saira-condensed": "^5.2.5",
+    "better-sqlite3": "^13.2.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "serialport": "^12.0.0",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.0.0",
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@types/three": "^0.188.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "electron": "^35.0.0",
+    "electron-vite": "^3.0.0",
+    "tailwindcss": "^4.0.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^5.1.2"
+  }
+}
