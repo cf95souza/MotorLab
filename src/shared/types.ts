@@ -68,6 +68,19 @@ export interface CockpitSnapshot {
   longFuelTrimPct: number | null;
   o2SensorVolts: number | null;
   batteryVolts: number | null;
+  mapKpa: number | null;
+  mafGps: number | null;
+  timingAdvanceDeg: number | null;
+  iatC: number | null;
+  fuelPressureKpa: number | null;
+  railPressureKpa: number | null;
+  oilTempC: number | null;
+  catTempC: number | null;
+  o2B1S2Volts: number | null;
+  pedalPct: number | null;
+  egrPct: number | null;
+  evapPct: number | null;
+  engineRunTimeSec: number | null;
   timestamp: string;
 }
 

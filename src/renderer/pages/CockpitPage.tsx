@@ -62,6 +62,15 @@ export const CockpitPage: React.FC<CockpitPageProps> = ({
   const [sensorsBusy, setSensorsBusy] = useState(false);
   const [alerts, setAlerts] = useState<SmartAlertEvent[]>([]);
   const [csvFeedback, setCsvFeedback] = useState<string | null>(null);
+  const [roll80StartMs, setRoll80StartMs] = useState<number | null>(null);
+  const [roll80To120Seconds, setRoll80To120Seconds] = useState<number | null>(null);
+  const [peaks, setPeaks] = useState<{
+    rpm: number | null;
+    mapKpa: number | null;
+    speedKmh: number | null;
+    fuelPressureKpa: number | null;
+    oilTempC: number | null;
+  }>({ rpm: null, mapKpa: null, speedKmh: null, fuelPressureKpa: null, oilTempC: null });
 
   const isLive = connectionState === 'simulator' || connectionState === 'connected';
 
@@ -82,6 +91,7 @@ export const CockpitPage: React.FC<CockpitPageProps> = ({
     } else {
       setMinVoltage(null);
       setZeroTo100StartMs(null);
+      setRoll80StartMs(null);
     }
   }, [isLive]);
 
@@ -99,7 +109,23 @@ export const CockpitPage: React.FC<CockpitPageProps> = ({
         setZeroTo100Seconds(Math.round(((Date.now() - zeroTo100StartMs) / 1000) * 100) / 100);
         setTrackArmed(false);
       }
+      if (kmh >= 80 && roll80StartMs === null) {
+        setRoll80StartMs(Date.now());
+      } else if (kmh >= 120 && roll80StartMs !== null && roll80To120Seconds === null) {
+        setRoll80To120Seconds(Math.round(((Date.now() - roll80StartMs) / 1000) * 100) / 100);
+      }
     }
+
+    setPeaks((prev) => ({
+      rpm: snapshot.rpm !== null ? Math.max(prev.rpm ?? snapshot.rpm, snapshot.rpm) : prev.rpm,
+      mapKpa: snapshot.mapKpa !== null ? Math.max(prev.mapKpa ?? snapshot.mapKpa, snapshot.mapKpa) : prev.mapKpa,
+      speedKmh: snapshot.speedKmh !== null ? Math.max(prev.speedKmh ?? snapshot.speedKmh, snapshot.speedKmh) : prev.speedKmh,
+      fuelPressureKpa:
+        snapshot.fuelPressureKpa !== null
+          ? Math.max(prev.fuelPressureKpa ?? snapshot.fuelPressureKpa, snapshot.fuelPressureKpa)
+          : prev.fuelPressureKpa,
+      oilTempC: snapshot.oilTempC !== null ? Math.max(prev.oilTempC ?? snapshot.oilTempC, snapshot.oilTempC) : prev.oilTempC
+    }));
 
     const nowTime = new Date().toLocaleTimeString('pt-BR');
     const newAlerts: SmartAlertEvent[] = [];
@@ -424,6 +450,127 @@ export const CockpitPage: React.FC<CockpitPageProps> = ({
 
       {layout.showChart && <TelemetryChart history={history} />}
 
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <Panel>
+          <div className="p-4 space-y-2.5">
+            <div className="text-[12px] text-muted uppercase font-semibold">
+              Admissão &amp; Turbo / Vácuo (ao vivo)
+            </div>
+            <div className="grid grid-cols-2 gap-3 text-[13px]">
+              <div className="bg-asphalt p-2.5 border border-steel/50">
+                <span className="text-[11px] text-muted block">MAP (Coletor)</span>
+                <span className="font-mono text-[18px] text-ice">
+                  {isLive && snapshot?.mapKpa !== null && snapshot?.mapKpa !== undefined ? `${snapshot.mapKpa} kPa` : '—'}
+                </span>
+              </div>
+              <div className="bg-asphalt p-2.5 border border-steel/50">
+                <span className="text-[11px] text-muted block">Fluxo MAF</span>
+                <span className="font-mono text-[18px] text-chrome">
+                  {isLive && snapshot?.mafGps !== null && snapshot?.mafGps !== undefined ? `${snapshot.mafGps.toFixed(1)} g/s` : '—'}
+                </span>
+              </div>
+              <div className="bg-asphalt p-2.5 border border-steel/50">
+                <span className="text-[11px] text-muted block">Temp. Ar (IAT)</span>
+                <span className="font-mono text-[18px] text-chrome">
+                  {isLive && snapshot?.iatC !== null && snapshot?.iatC !== undefined ? `${snapshot.iatC} °C` : '—'}
+                </span>
+              </div>
+              <div className="bg-asphalt p-2.5 border border-steel/50">
+                <span className="text-[11px] text-muted block">Pedal × Borboleta</span>
+                <span className="font-mono text-[15px] text-chrome">
+                  {pct(snapshot?.pedalPct)} / {pct(snapshot?.throttlePct)}
+                </span>
+              </div>
+            </div>
+          </div>
+        </Panel>
+
+        <Panel>
+          <div className="p-4 space-y-2.5">
+            <div className="text-[12px] text-muted uppercase font-semibold">
+              Ignição, Combustível &amp; Óleo (ao vivo)
+            </div>
+            <div className="grid grid-cols-2 gap-3 text-[13px]">
+              <div className="bg-asphalt p-2.5 border border-steel/50">
+                <span className="text-[11px] text-muted block">Avanço Ignição</span>
+                <span className="font-mono text-[18px] text-ice">
+                  {isLive && snapshot?.timingAdvanceDeg !== null && snapshot?.timingAdvanceDeg !== undefined
+                    ? `${snapshot.timingAdvanceDeg.toFixed(1)}°`
+                    : '—'}
+                </span>
+              </div>
+              <div className="bg-asphalt p-2.5 border border-steel/50">
+                <span className="text-[11px] text-muted block">Pressão Comb.</span>
+                <span className="font-mono text-[18px] text-chrome">
+                  {isLive && snapshot?.fuelPressureKpa !== null && snapshot?.fuelPressureKpa !== undefined
+                    ? `${snapshot.fuelPressureKpa} kPa`
+                    : '—'}
+                </span>
+              </div>
+              <div className="bg-asphalt p-2.5 border border-steel/50">
+                <span className="text-[11px] text-muted block">Pressão Rail (GDI)</span>
+                <span className="font-mono text-[18px] text-chrome">
+                  {isLive && snapshot?.railPressureKpa !== null && snapshot?.railPressureKpa !== undefined
+                    ? `${snapshot.railPressureKpa} kPa`
+                    : '—'}
+                </span>
+              </div>
+              <div className="bg-asphalt p-2.5 border border-steel/50">
+                <span className="text-[11px] text-muted block">Temp. Óleo Motor</span>
+                <span className={`font-mono text-[18px] ${(snapshot?.oilTempC ?? 0) > 120 ? 'text-redline' : 'text-go'}`}>
+                  {isLive && snapshot?.oilTempC !== null && snapshot?.oilTempC !== undefined ? `${snapshot.oilTempC} °C` : '—'}
+                </span>
+              </div>
+            </div>
+          </div>
+        </Panel>
+
+        <Panel>
+          <div className="p-4 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <div className="text-[12px] text-muted uppercase font-semibold">
+                Emissões &amp; Peak Hold
+              </div>
+              <button
+                type="button"
+                onClick={() => setPeaks({ rpm: null, mapKpa: null, speedKmh: null, fuelPressureKpa: null, oilTempC: null })}
+                className="text-[11px] text-muted hover:text-chrome cursor-pointer"
+              >
+                Zerar picos
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-3 text-[13px]">
+              <div className="bg-asphalt p-2.5 border border-steel/50">
+                <span className="text-[11px] text-muted block">Sonda B1S2 (Pós-Cat)</span>
+                <span className="font-mono text-[18px] text-chrome">
+                  {o2(snapshot?.o2B1S2Volts)}
+                </span>
+              </div>
+              <div className="bg-asphalt p-2.5 border border-steel/50">
+                <span className="text-[11px] text-muted block">Temp. Catalisador</span>
+                <span className="font-mono text-[18px] text-chrome">
+                  {isLive && snapshot?.catTempC !== null && snapshot?.catTempC !== undefined ? `${snapshot.catTempC} °C` : '—'}
+                </span>
+              </div>
+              <div className="bg-asphalt p-2.5 border border-steel/50 col-span-2 flex items-center justify-between">
+                <div>
+                  <span className="text-[11px] text-muted block">Picos da Sessão</span>
+                  <span className="font-mono text-[13px] text-ice">
+                    {peaks.rpm ?? '—'} rpm · {peaks.mapKpa ?? '—'} kPa · {peaks.speedKmh ?? '—'} km/h
+                  </span>
+                </div>
+                <div className="text-right">
+                  <span className="text-[11px] text-muted block">EGR / EVAP</span>
+                  <span className="font-mono text-[13px] text-chrome">
+                    {pct(snapshot?.egrPct)} / {pct(snapshot?.evapPct)}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </Panel>
+      </div>
+
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <Panel>
           <div className="p-4 flex items-center justify-between gap-4">
@@ -463,6 +610,11 @@ export const CockpitPage: React.FC<CockpitPageProps> = ({
                   ? 'Armado (aguardando 100 km/h)...'
                   : 'Pronto'}
               </div>
+              {roll80To120Seconds !== null && (
+                <div className="text-[12px] text-ice mt-0.5">
+                  Retomada 80–120 km/h: <strong>{roll80To120Seconds.toFixed(2).replace('.', ',')} s</strong>
+                </div>
+              )}
             </div>
             <Button
               variant="secondary"
@@ -470,6 +622,8 @@ export const CockpitPage: React.FC<CockpitPageProps> = ({
               onClick={() => {
                 setZeroTo100Seconds(null);
                 setZeroTo100StartMs(null);
+                setRoll80To120Seconds(null);
+                setRoll80StartMs(null);
                 setTrackArmed((a) => !a);
               }}
             >
@@ -502,8 +656,16 @@ export const CockpitPage: React.FC<CockpitPageProps> = ({
                 const load = snapshot?.engineLoadPct ?? 0;
                 const rpm = snapshot?.rpm ?? 0;
                 const kmh = snapshot?.speedKmh ?? 0;
+                const maf = snapshot?.mafGps ?? null;
+                const afr = fuelType === 'etanol' ? 9.0 : fuelType === 'diesel' ? 14.5 : fuelType === 'flex' ? 12.0 : 14.7;
+                const density = fuelType === 'etanol' ? 0.789 : fuelType === 'diesel' ? 0.835 : 0.745;
                 const factor = fuelType === 'etanol' ? 1.38 : fuelType === 'diesel' ? 0.78 : fuelType === 'flex' ? 1.15 : 1.0;
-                const lph = isLive && rpm > 0 ? Math.max(0.6, ((rpm * load) / 100000) * 3.8 * factor) : null;
+                const lph =
+                  isLive && maf !== null && maf > 0
+                    ? (maf * 3.6) / (afr * density)
+                    : isLive && rpm > 0
+                    ? Math.max(0.6, ((rpm * load) / 100000) * 3.8 * factor)
+                    : null;
                 const kml = lph && kmh > 3 ? Math.round((kmh / lph) * 10) / 10 : null;
                 const totalTrim = (snapshot?.shortFuelTrimPct ?? 0) + (snapshot?.longFuelTrimPct ?? 0);
                 return (

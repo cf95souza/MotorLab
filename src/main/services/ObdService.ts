@@ -286,6 +286,19 @@ export class ObdService {
         longFuelTrimPct: null,
         o2SensorVolts: null,
         batteryVolts: null,
+        mapKpa: null,
+        mafGps: null,
+        timingAdvanceDeg: null,
+        iatC: null,
+        fuelPressureKpa: null,
+        railPressureKpa: null,
+        oilTempC: null,
+        catTempC: null,
+        o2B1S2Volts: null,
+        pedalPct: null,
+        egrPct: null,
+        evapPct: null,
+        engineRunTimeSec: null,
         timestamp: new Date().toISOString()
       };
     }
@@ -316,6 +329,19 @@ export class ObdService {
     const shortFuelTrimPct = await readPid('0106');
     const longFuelTrimPct = await readPid('0107');
     const o2SensorVolts = await readPid('0114');
+    const mapKpa = await readPid('010B');
+    const mafGps = await readPid('0110');
+    const timingAdvanceDeg = await readPid('010E');
+    const iatC = await readPid('010F');
+    const fuelPressureKpa = await readPid('010A');
+    const railPressureKpa = await readPid('0123');
+    const oilTempC = await readPid('015C');
+    const catTempC = await readPid('013C');
+    const o2B1S2Volts = await readPid('0115');
+    const pedalPct = await readPid('0149');
+    const egrPct = await readPid('012C');
+    const evapPct = await readPid('012E');
+    const engineRunTimeSec = await readPid('011F');
 
     const voltRes = await this.queue.enqueue(this.activeTransport, 'ATRV', 2000);
     const batteryVolts = voltRes.blocked
@@ -337,6 +363,19 @@ export class ObdService {
       longFuelTrimPct,
       o2SensorVolts,
       batteryVolts,
+      mapKpa,
+      mafGps,
+      timingAdvanceDeg,
+      iatC,
+      fuelPressureKpa,
+      railPressureKpa,
+      oilTempC,
+      catTempC,
+      o2B1S2Volts,
+      pedalPct,
+      egrPct,
+      evapPct,
+      engineRunTimeSec,
       timestamp: new Date().toISOString()
     };
   }
