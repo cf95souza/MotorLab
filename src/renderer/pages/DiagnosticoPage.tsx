@@ -3,6 +3,8 @@ import type {
   ConnectionState,
   DiagnosticDtcItem,
   DiagnosticResult,
+  EcuIdentifiersInfo,
+  Mode06TestItem,
   VehicleRow
 } from '@shared/types';
 import { Button } from '../components/Button';
@@ -42,6 +44,9 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({
   const [clearModalOpen, setClearModalOpen] = useState(false);
   const [confirmText, setConfirmText] = useState('');
   const [clearMsg, setClearMsg] = useState<string | null>(null);
+  const [mode06Items, setMode06Items] = useState<Mode06TestItem[] | null>(null);
+  const [ecuInfo, setEcuInfo] = useState<EcuIdentifiersInfo | null>(null);
+  const [advBusy, setAdvBusy] = useState(false);
 
   const isLive = connectionState === 'simulator' || connectionState === 'connected';
 
@@ -60,6 +65,24 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({
       setError(err instanceof Error ? err.message : 'Erro ao ler diagnóstico.');
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleReadMode06AndEcu = async () => {
+    if (!window.motorlab) return;
+    setAdvBusy(true);
+    setError(null);
+    try {
+      const [m06, ecu] = await Promise.all([
+        window.motorlab.readMode06(),
+        window.motorlab.readEcuIdentifiers()
+      ]);
+      setMode06Items(m06);
+      setEcuInfo(ecu);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao ler Modo 06 / Modo 09.');
+    } finally {
+      setAdvBusy(false);
     }
   };
 
@@ -287,6 +310,124 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({
               )}
             </div>
           )}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div className="lg:col-span-7">
+          <Panel>
+            <div className="p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="text-[13px] font-semibold text-muted uppercase">
+                    Monitores Não Contínuos — Modo 06 (SAE J1979)
+                  </div>
+                  <div className="text-[12px] text-muted">
+                    Detecta falhas incipientes (ignição por cilindro, catalisador, sonda O2) antes de acender a luz MIL.
+                  </div>
+                </div>
+                <Button variant="secondary" disabled={!isLive || advBusy} onClick={handleReadMode06AndEcu}>
+                  {advBusy ? 'Lendo...' : 'Ler Modo 06 & ECU'}
+                </Button>
+              </div>
+
+              {!mode06Items ? (
+                <div className="text-[13px] text-muted py-3">
+                  Clique em <strong>Ler Modo 06 &amp; ECU</strong> para consultar os testes internos da central.
+                </div>
+              ) : mode06Items.length === 0 ? (
+                <div className="text-[13px] text-muted py-3">
+                  Nenhum registro de Modo 06 retornado por esta ECU.
+                </div>
+              ) : (
+                <div className="space-y-2.5 max-h-[320px] overflow-y-auto pr-1">
+                  {mode06Items.map((item) => (
+                    <div
+                      key={`${item.mid}-${item.tid}`}
+                      className="p-3 bg-asphalt border border-steel/60 space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <div className="text-[13px] font-semibold text-chrome">
+                            {item.midName} <span className="font-mono text-[11px] text-muted">(${item.mid}/${item.tid})</span>
+                          </div>
+                          <div className="text-[12px] text-muted">{item.tidName}</div>
+                        </div>
+                        <SeverityBadge
+                          level={item.passed ? 'ok' : 'critical'}
+                          label={item.passed ? 'Aprovado' : 'Falhou'}
+                        />
+                      </div>
+                      <div className="flex items-center justify-between text-[12px] font-mono text-chrome">
+                        <span>Atual: {item.value} {item.unit}</span>
+                        <span className="text-muted">Faixa: {item.min} .. {item.max} {item.unit}</span>
+                      </div>
+                      <div className="h-1.5 bg-carbon overflow-hidden">
+                        <div
+                          className={`h-full ${item.passed ? 'bg-go' : 'bg-redline'}`}
+                          style={{ width: `${item.passed ? Math.max(12, item.marginPct) : 100}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </Panel>
+        </div>
+
+        <div className="lg:col-span-5">
+          <Panel>
+            <div className="p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="text-[13px] font-semibold text-muted uppercase">
+                    Identificadores da ECU (Modo 09)
+                  </div>
+                  <div className="text-[12px] text-muted">
+                    Conferência de chassi, calibração (CALID) e assinatura (CVN).
+                  </div>
+                </div>
+                {ecuInfo?.vin && activeVehicle?.vin && (
+                  <SeverityBadge
+                    level={ecuInfo.vin === activeVehicle.vin ? 'ok' : 'warning'}
+                    label={ecuInfo.vin === activeVehicle.vin ? 'VIN Confere' : 'VIN Divergente'}
+                  />
+                )}
+              </div>
+
+              {!ecuInfo ? (
+                <div className="text-[13px] text-muted py-3">
+                  Aguardando leitura do Modo 09.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-2.5 text-[13px]">
+                  <div className="p-2.5 bg-asphalt border border-steel/60 flex justify-between gap-2">
+                    <span className="text-muted">VIN (0902)</span>
+                    <span className="font-mono text-chrome">{ecuInfo.vin ?? 'Não informado'}</span>
+                  </div>
+                  <div className="p-2.5 bg-asphalt border border-steel/60 flex justify-between gap-2">
+                    <span className="text-muted">Calibration ID (0904)</span>
+                    <span className="font-mono text-chrome">{ecuInfo.calId ?? '—'}</span>
+                  </div>
+                  <div className="p-2.5 bg-asphalt border border-steel/60 flex justify-between gap-2">
+                    <span className="text-muted">CVN (0906)</span>
+                    <span className="font-mono text-chrome">{ecuInfo.cvn ?? '—'}</span>
+                  </div>
+                  <div className="p-2.5 bg-asphalt border border-steel/60 flex justify-between gap-2">
+                    <span className="text-muted">Nome da ECU (090A)</span>
+                    <span className="font-mono text-chrome">{ecuInfo.ecuName ?? '—'}</span>
+                  </div>
+                  <div className="p-2.5 bg-asphalt border border-steel/60 flex justify-between gap-2">
+                    <span className="text-muted">Protocolo / Adaptador</span>
+                    <span className="font-mono text-ice text-right">
+                      {ecuInfo.protocol ?? '—'} · {ecuInfo.adapterName ?? '—'}
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
+          </Panel>
         </div>
       </div>
 

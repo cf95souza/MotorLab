@@ -375,6 +375,62 @@ export interface SafeWriteResult {
   response: string;
 }
 
+export type SensorSystemCategory = 'motor' | 'admissao' | 'combustivel' | 'eletrica' | 'emissoes';
+
+export interface SensorReadingItem {
+  pid: string;
+  name: string;
+  system: SensorSystemCategory;
+  unit: string;
+  value: number | null;
+  normalMin?: number;
+  normalMax?: number;
+  outOfRange: boolean;
+}
+
+export interface Mode06TestItem {
+  mid: string;
+  midName: string;
+  tid: string;
+  tidName: string;
+  value: number;
+  min: number;
+  max: number;
+  unit: string;
+  passed: boolean;
+  marginPct: number;
+}
+
+export interface EcuIdentifiersInfo {
+  vin: string | null;
+  calId: string | null;
+  cvn: string | null;
+  ecuName: string | null;
+  protocol: string | null;
+  adapterName: string | null;
+}
+
+export type FuelType = 'gasolina' | 'etanol' | 'flex' | 'diesel';
+
+export interface SmartAlertRule {
+  id: string;
+  label: string;
+  metric: 'coolantTempC' | 'batteryVolts' | 'rpm' | 'fuelTrimTotal';
+  operator: '>' | '<';
+  threshold: number;
+  enabled: boolean;
+}
+
+export interface SmartAlertEvent {
+  id: string;
+  ruleId: string;
+  label: string;
+  value: number;
+  unit: string;
+  timestamp: string;
+}
+
+
 
 
 

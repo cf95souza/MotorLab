@@ -17,8 +17,10 @@ import type {
   DatabaseStatusInfo,
   DiagnosticReportRow,
   DiagnosticResult,
+  EcuIdentifiersInfo,
   MaintenanceReminderInput,
   MaintenanceRow,
+  Mode06TestItem,
   ModelRow,
   ObdCommandResponse,
   ObdStatusInfo,
@@ -27,6 +29,7 @@ import type {
   RecordingSessionInfo,
   SafeWritePreflight,
   SafeWriteResult,
+  SensorReadingItem,
   UserInfo,
   UserRole,
   VehiclePhotoRow,
@@ -57,6 +60,10 @@ export interface MotorLabAPI {
   getRecordingStatus: () => Promise<RecordingSessionInfo>;
   getCommandLog: (limit?: number, filter?: string) => Promise<CommandLogRow[]>;
   readVin: () => Promise<string | null>;
+  readAllSensors: () => Promise<SensorReadingItem[]>;
+  readMode06: () => Promise<Mode06TestItem[]>;
+  readEcuIdentifiers: () => Promise<EcuIdentifiersInfo>;
+  exportSessionCsv: (sessionId?: number) => Promise<string>;
   readDiagnostic: (vehicleId: number | null) => Promise<DiagnosticResult>;
   clearDtcs: (
     vehicleId: number | null,
@@ -126,6 +133,10 @@ const api: MotorLabAPI = {
   getRecordingStatus: () => ipcRenderer.invoke('obd:getRecordingStatus'),
   getCommandLog: (limit, filter) => ipcRenderer.invoke('obd:getCommandLog', limit, filter),
   readVin: () => ipcRenderer.invoke('obd:readVin'),
+  readAllSensors: () => ipcRenderer.invoke('obd:readAllSensors'),
+  readMode06: () => ipcRenderer.invoke('obd:readMode06'),
+  readEcuIdentifiers: () => ipcRenderer.invoke('obd:readEcuIdentifiers'),
+  exportSessionCsv: (sessionId) => ipcRenderer.invoke('obd:exportSessionCsv', sessionId),
   readDiagnostic: (vehicleId) => ipcRenderer.invoke('obd:readDiagnostic', vehicleId),
   clearDtcs: (vehicleId, confirmationText) =>
     ipcRenderer.invoke('obd:clearDtcs', vehicleId, confirmationText),

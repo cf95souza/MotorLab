@@ -4,8 +4,12 @@ import {
   detectElmError,
   extractObdPayloadBytes,
   parseDtcsFromLines,
+  parseMode06Lines,
+  parseMode09Ascii,
+  parseMode09Cvn,
   parseMonitors0101,
   parseSupportedPids0100,
+  parseSupportedPidsBitmap,
   parseVin0902,
   parseVoltage
 } from '../../src/main/obd/parser';
@@ -67,5 +71,27 @@ describe('OBD Parser', () => {
       catalystReady: false,
       o2SensorReady: true
     });
+  });
+
+  it('decodifica bitmap 0120 e 0140', () => {
+    expect(parseSupportedPidsBitmap([0x80, 0x00, 0x00, 0x00], 32)).toEqual(['0121']);
+    expect(parseSupportedPidsBitmap([0x40, 0x00, 0x00, 0x00], 64)).toEqual(['0142']);
+  });
+
+  it('decodifica Modo 06 com aprovação e falha', () => {
+    const passItems = parseMode06Lines(['46 A3 0B 24 00 01 00 00 00 0A']);
+    expect(passItems).toHaveLength(1);
+    expect(passItems[0].passed).toBe(true);
+    expect(passItems[0].mid).toBe('A3');
+
+    const failItems = parseMode06Lines(['46 A2 0B 24 00 0C 00 00 00 0A']);
+    expect(failItems).toHaveLength(1);
+    expect(failItems[0].passed).toBe(false);
+  });
+
+  it('decodifica Modo 09 CALID, CVN e ECU Name', () => {
+    expect(parseMode09Ascii(['49 04 01 30 34 45'], '04')).toBe('04E');
+    expect(parseMode09Cvn(['49 06 01 A4 7F 21 9C'])).toBe('A47F219C');
+    expect(parseMode09Ascii(['49 0A 01 45 43 4D'], '0A')).toBe('ECM');
   });
 });

@@ -108,6 +108,12 @@ app.whenReady().then(async () => {
     obdService!.getCommandLog(limit, filter)
   );
   ipcMain.handle('obd:readVin', () => obdService!.readVin());
+  ipcMain.handle('obd:readAllSensors', () => obdService!.readAllSensors());
+  ipcMain.handle('obd:readMode06', () => obdService!.readMode06Monitors());
+  ipcMain.handle('obd:readEcuIdentifiers', () => obdService!.readEcuIdentifiers());
+  ipcMain.handle('obd:exportSessionCsv', (_event, sessionId?: number) =>
+    obdService!.exportSessionCsv(sessionId)
+  );
   ipcMain.handle('obd:readDiagnostic', (_event, vehicleId: number | null) =>
     obdService!.readDiagnostic(vehicleId)
   );

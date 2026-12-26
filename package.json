@@ -18,7 +18,7 @@
   "dependencies": {
     "@fontsource/saira": "^5.2.5",
     "@fontsource/saira-condensed": "^5.2.5",
-    "better-sqlite3": "^13.2.0",
+    "better-sqlite3": "^12.11.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "serialport": "^12.0.0",
@@ -34,6 +34,7 @@
     "@vitejs/plugin-react": "^4.3.4",
     "electron": "^35.0.0",
     "electron-vite": "^3.0.0",
+    "rea-agents": "^6.7.0",
     "tailwindcss": "^4.0.0",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",

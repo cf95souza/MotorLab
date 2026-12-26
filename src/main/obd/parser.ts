@@ -1,3 +1,5 @@
+import type { Mode06TestItem } from '@shared/types';
+
 const ELM_ERRORS = [
   'NO DATA',
   'UNABLE TO CONNECT',
@@ -86,9 +88,9 @@ export function parseVoltage(lines: string[]): number | null {
 }
 
 /**
- * Decodifica os 4 bytes do bitmap de PIDs suportados (0100 -> 0101..0120).
+ * Decodifica bitmap genérico de PIDs suportados (0100->offset 0, 0120->32, 0140->64).
  */
-export function parseSupportedPids0100(bytes: number[]): string[] {
+export function parseSupportedPidsBitmap(bytes: number[], baseOffset = 0): string[] {
   if (bytes.length < 4) return [];
   const supported: string[] = [];
 
@@ -96,13 +98,20 @@ export function parseSupportedPids0100(bytes: number[]): string[] {
     const byteVal = bytes[byteIndex];
     for (let bit = 7; bit >= 0; bit--) {
       if ((byteVal & (1 << bit)) !== 0) {
-        const pidNumber = byteIndex * 8 + (8 - bit);
+        const pidNumber = baseOffset + byteIndex * 8 + (8 - bit);
         supported.push(`01${pidNumber.toString(16).toUpperCase().padStart(2, '0')}`);
       }
     }
   }
 
   return supported;
+}
+
+/**
+ * Decodifica os 4 bytes do bitmap de PIDs suportados (0100 -> 0101..0120).
+ */
+export function parseSupportedPids0100(bytes: number[]): string[] {
+  return parseSupportedPidsBitmap(bytes, 0);
 }
 
 /**
@@ -209,4 +218,128 @@ export function parseMonitors0101(bytes: number[]): ObdMonitorSummary | null {
     o2SensorReady
   };
 }
+
+const MODE06_MID_NAMES: Record<string, string> = {
+  '01': 'Sensor O2 Banco 1 Sensor 1',
+  '02': 'Sensor O2 Banco 1 Sensor 2',
+  '21': 'Eficiência do Catalisador (Banco 1)',
+  '31': 'Sistema EGR / VVT (Banco 1)',
+  '3B': 'Sistema Evaporativo (EVAP)',
+  'A1': 'Monitor Geral de Falhas de Ignição (Misfire)',
+  'A2': 'Falhas de Ignição — Cilindro 1',
+  'A3': 'Falhas de Ignição — Cilindro 2',
+  'A4': 'Falhas de Ignição — Cilindro 3',
+  'A5': 'Falhas de Ignição — Cilindro 4'
+};
+
+const MODE06_TID_NAMES: Record<string, string> = {
+  '01': 'Tensão mínima / limite inferior',
+  '02': 'Tensão máxima / limite superior',
+  '05': 'Tempo de resposta rico → pobre',
+  '06': 'Tempo de resposta pobre → rico',
+  '0B': 'Contagem EWMA (últimos ciclos)',
+  '0C': 'Contagem no ciclo atual',
+  '80': 'Índice de eficiência medido'
+};
+
+/**
+ * Decodifica respostas do Modo 06 (SAE J1979):
+ * Formato por registro: 46 <MID> <TID> <UAS> <VAL_H> <VAL_L> <MIN_H> <MIN_L> <MAX_H> <MAX_L>
+ */
+export function parseMode06Lines(lines: string[]): Mode06TestItem[] {
+  const results: Mode06TestItem[] = [];
+
+  for (const line of lines) {
+    const clean = line.replace(/^[0-9A-F]:/i, '').replace(/\s+/g, '').toUpperCase();
+    if (!/^[0-9A-F]+$/.test(clean)) continue;
+    const idx = clean.indexOf('46');
+    if (idx === -1) continue;
+
+    const payload = clean.slice(idx + 2);
+    // Cada registro CAN tem 9 bytes (18 hex chars): MID(1) TID(1) UAS(1) VAL(2) MIN(2) MAX(2)
+    for (let i = 0; i + 17 < payload.length; i += 18) {
+      const mid = payload.slice(i, i + 2);
+      const tid = payload.slice(i + 2, i + 4);
+      const uas = payload.slice(i + 4, i + 6);
+      const valRaw = parseInt(payload.slice(i + 6, i + 10), 16);
+      const minRaw = parseInt(payload.slice(i + 10, i + 14), 16);
+      const maxRaw = parseInt(payload.slice(i + 14, i + 18), 16);
+
+      const scale = uas === '0A' ? 0.122 : uas === '01' ? 1 : uas === '24' ? 1 : 0.01;
+      const unit = uas === '0A' ? 'mV' : uas === '24' ? 'falhas' : uas === '01' ? 'unid.' : 'índice';
+
+      const value = Math.round(valRaw * scale * 100) / 100;
+      const min = Math.round(minRaw * scale * 100) / 100;
+      const max = Math.round(maxRaw * scale * 100) / 100;
+      const passed = value >= min && value <= max;
+
+      let marginPct = 100;
+      const span = max - min;
+      if (span > 0) {
+        if (!passed) {
+          marginPct = 0;
+        } else {
+          const distToEdge = Math.min(value - min, max - value);
+          marginPct = Math.round(Math.min(100, Math.max(0, (distToEdge / (span / 2)) * 100)));
+        }
+      }
+
+      results.push({
+        mid,
+        midName: MODE06_MID_NAMES[mid] ?? `Monitor $${mid}`,
+        tid,
+        tidName: MODE06_TID_NAMES[tid] ?? `Teste $${tid}`,
+        value,
+        min,
+        max,
+        unit,
+        passed,
+        marginPct
+      });
+    }
+  }
+
+  return results;
+}
+
+/**
+ * Decodifica textos ASCII do Modo 09 (ex: 0904 CALID, 090A ECU Name).
+ */
+export function parseMode09Ascii(lines: string[], expectedPidHex: string): string | null {
+  const joinedHex = lines
+    .map((l) => l.replace(/^[0-9A-F]:/i, '').replace(/\s+/g, '').toUpperCase())
+    .filter((l) => /^[0-9A-F]+$/.test(l))
+    .join('');
+
+  const marker = `49${expectedPidHex.toUpperCase()}`;
+  const markerIdx = joinedHex.indexOf(marker);
+  if (markerIdx === -1) return null;
+
+  const dataHex = joinedHex.slice(markerIdx + 6);
+  let text = '';
+  for (let i = 0; i + 1 < dataHex.length; i += 2) {
+    const code = parseInt(dataHex.slice(i, i + 2), 16);
+    if (code >= 0x20 && code <= 0x7e) {
+      text += String.fromCharCode(code);
+    }
+  }
+  const trimmed = text.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+/**
+ * Decodifica CVN (Modo 09 PID 06) em hexadecimal.
+ */
+export function parseMode09Cvn(lines: string[]): string | null {
+  const joinedHex = lines
+    .map((l) => l.replace(/^[0-9A-F]:/i, '').replace(/\s+/g, '').toUpperCase())
+    .filter((l) => /^[0-9A-F]+$/.test(l))
+    .join('');
+
+  const markerIdx = joinedHex.indexOf('4906');
+  if (markerIdx === -1) return null;
+  const cvnHex = joinedHex.slice(markerIdx + 6, markerIdx + 14);
+  return cvnHex.length >= 8 ? cvnHex : null;
+}
+
 

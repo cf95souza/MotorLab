@@ -5,13 +5,16 @@ import type {
   ComPortInfo,
   DiagnosticDtcItem,
   DiagnosticResult,
+  EcuIdentifiersInfo,
   FreezeFrameSnapshot,
+  Mode06TestItem,
   ObdCommandResponse,
   ObdStatusInfo,
   PrePurchaseReport,
   RecordingSessionInfo,
   SafeWritePreflight,
-  SafeWriteResult
+  SafeWriteResult,
+  SensorReadingItem
 } from '@shared/types';
 import type { MotorLabDatabase } from '../database';
 import { CommandRepository } from '../repositories/CommandRepository';
@@ -23,8 +26,12 @@ import {
   detectElmError,
   extractObdPayloadBytes,
   parseDtcsFromLines,
+  parseMode06Lines,
+  parseMode09Ascii,
+  parseMode09Cvn,
   parseMonitors0101,
   parseSupportedPids0100,
+  parseSupportedPidsBitmap,
   parseVin0902,
   parseVoltage
 } from '../obd/parser';
@@ -700,12 +707,144 @@ export class ObdService {
       }
     }
 
-    const pidsRes = await this.sendCommand('0100');
-    const pidBytes = extractObdPayloadBytes(pidsRes.lines, '41', '00');
-    this.supportedPids = pidBytes ? parseSupportedPids0100(pidBytes) : [];
+    const discovered = new Set<string>();
+    const p00 = await this.sendCommand('0100');
+    const b00 = extractObdPayloadBytes(p00.lines, '41', '00');
+    if (b00) {
+      for (const p of parseSupportedPidsBitmap(b00, 0)) discovered.add(p);
+    }
+
+    if (discovered.has('0120')) {
+      const p20 = await this.sendCommand('0120');
+      const b20 = extractObdPayloadBytes(p20.lines, '41', '20');
+      if (b20) {
+        for (const p of parseSupportedPidsBitmap(b20, 32)) discovered.add(p);
+      }
+    }
+
+    if (discovered.has('0140')) {
+      const p40 = await this.sendCommand('0140');
+      const b40 = extractObdPayloadBytes(p40.lines, '41', '40');
+      if (b40) {
+        for (const p of parseSupportedPidsBitmap(b40, 64)) discovered.add(p);
+      }
+    }
+
+    this.supportedPids = Array.from(discovered);
 
     const protoRes = await this.sendCommand('ATDP');
     this.protocol = protoRes.lines[0] ?? null;
+  }
+
+  async readAllSensors(): Promise<SensorReadingItem[]> {
+    if (!this.activeTransport?.isConnected()) {
+      throw new Error('Conecte o adaptador ou Simulador para ler sensores.');
+    }
+
+    const items: SensorReadingItem[] = [];
+    const pidDefs = Object.values(STANDARD_PIDS);
+    const targetDefs =
+      this.supportedPids.length > 0
+        ? pidDefs.filter((d) => this.supportedPids.includes(d.pid))
+        : pidDefs;
+
+    for (const def of targetDefs) {
+      const res = await this.sendCommand(def.pid);
+      const pidSuffix = def.pid.slice(2);
+      const bytes = extractObdPayloadBytes(res.lines, '41', pidSuffix);
+      const value = bytes ? decodePidValue(def.pid, bytes) : null;
+      const outOfRange =
+        value !== null &&
+        ((def.normalMin !== undefined && value < def.normalMin) ||
+          (def.normalMax !== undefined && value > def.normalMax));
+
+      items.push({
+        pid: def.pid,
+        name: def.name,
+        system: def.system,
+        unit: def.unit,
+        value,
+        normalMin: def.normalMin,
+        normalMax: def.normalMax,
+        outOfRange
+      });
+    }
+
+    return items;
+  }
+
+  async readMode06Monitors(): Promise<Mode06TestItem[]> {
+    if (!this.activeTransport?.isConnected()) {
+      throw new Error('Conecte o adaptador ou Simulador para ler Modo 06.');
+    }
+
+    const mids = ['0601', '0621', '06A2', '06A3', '06A4', '06A5'];
+    const allItems: Mode06TestItem[] = [];
+
+    for (const cmd of mids) {
+      const res = await this.sendCommand(cmd);
+      if (res.lines.length > 0 && !detectElmError(res.lines)) {
+        allItems.push(...parseMode06Lines(res.lines));
+      }
+    }
+
+    return allItems;
+  }
+
+  async readEcuIdentifiers(): Promise<EcuIdentifiersInfo> {
+    if (!this.activeTransport?.isConnected()) {
+      throw new Error('Conecte o adaptador ou Simulador para ler identificadores da ECU.');
+    }
+
+    const vinRes = await this.sendCommand('0902');
+    const calRes = await this.sendCommand('0904');
+    const cvnRes = await this.sendCommand('0906');
+    const ecuRes = await this.sendCommand('090A');
+
+    return {
+      vin: parseVin0902(vinRes.lines),
+      calId: parseMode09Ascii(calRes.lines, '04'),
+      cvn: parseMode09Cvn(cvnRes.lines),
+      ecuName: parseMode09Ascii(ecuRes.lines, '0A'),
+      protocol: this.protocol,
+      adapterName: this.adapterName
+    };
+  }
+
+  exportSessionCsv(sessionId?: number): string {
+    const conn = this.db.getConnection();
+    const targetId =
+      sessionId ??
+      this.activeSessionId ??
+      (
+        conn
+          .prepare('SELECT id FROM sessions ORDER BY id DESC LIMIT 1')
+          .get() as { id: number } | undefined
+      )?.id;
+
+    if (!targetId) {
+      throw new Error('Nenhuma sessão gravada encontrada para exportar.');
+    }
+
+    const rows = conn
+      .prepare(
+        'SELECT pid, value_num, unit, raw_hex, recorded_at FROM readings WHERE session_id = ? ORDER BY id ASC'
+      )
+      .all(targetId) as Array<{
+      pid: string;
+      value_num: number;
+      unit: string | null;
+      raw_hex: string | null;
+      recorded_at: string;
+    }>;
+
+    const header = 'timestamp,pid,nome,valor,unidade,raw_hex';
+    const lines = rows.map((r) => {
+      const name = STANDARD_PIDS[r.pid]?.name ?? r.pid;
+      return `${r.recorded_at},${r.pid},"${name}",${r.value_num},${r.unit ?? ''},${r.raw_hex ?? ''}`;
+    });
+
+    return [header, ...lines].join('\n');
   }
 
   private recordReading(

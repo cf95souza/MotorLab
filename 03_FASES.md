@@ -39,9 +39,5 @@ Aceite: antes/depois e laudo pré-compra com dados reais.
 - [x] RF07, RF08 (segurança §8), primeiro no simulador
 Aceite: backup, confirmação e log testados.
 
-## Fase 7 — Produto
-- [ ] Instalador .exe, licenciamento, atualização, termo, LGPD (§9)
-Aceite: instala em máquina limpa; piloto em uma oficina.
-
 ## Fase 8 — Depois
 - [ ] BLE, multi-máquina com PostgreSQL, RF21
